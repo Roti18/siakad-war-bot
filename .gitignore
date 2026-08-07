@@ -15,3 +15,9 @@ credentials.dat
 
 # Screenshots directory
 warResult/
+
+# graphify knowledge graph output
+graphify-out/
+
+# Local target courses config (contains real class selections)
+configs/config.json
