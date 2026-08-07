@@ -26,6 +26,56 @@ func getActivePage(page *rod.Page, name string) *rod.Page {
 	return page
 }
 
+// reloadFrame reloads the active frame in place. Reloading the top-level page only
+// re-navigates the frameset, which resets every iframe back to its dashboard
+// default and loses the KRS page.
+func reloadFrame(framePage *rod.Page) {
+	_, _ = framePage.Context(context.Background()).Eval("location.reload()")
+}
+
+// navigateKrsMenu re-enters the KRS page by clicking its menu link, so the main
+// frame loads the real KRS form after a frame reset.
+func navigateKrsMenu(ctx context.Context, page *rod.Page) {
+	menuPage := getActivePage(page, "menu")
+	krsLink, err := menuPage.Timeout(5 * time.Second).ElementX("//a[contains(., 'Kartu Rencana Studi')]")
+	if err == nil && krsLink != nil {
+		ui.LogInfo("Mengakses menu Kartu Rencana Studi...")
+		krsLink.MustClick()
+	}
+}
+
+// reenterKrsPage restores the main frame back to the class-selection page.
+// After a recovery reload the main frame often lands on the dashboard or the
+// KRS list — neither has the course table — so the "Tambah" button must be
+// clicked again (same as the initial navigation) to reach the selection table.
+func reenterKrsPage(ctx context.Context, page *rod.Page, xpathTambah string) {
+	mainPage := getActivePage(page, "main")
+
+	// Sudah di halaman pemilihan kelas?
+	if _, err := mainPage.Timeout(500 * time.Millisecond).Element(".table-common"); err == nil {
+		return
+	}
+
+	// Berada di daftar KRS (tombol 'Tambah' tampil)? Klik ulang untuk masuk ke
+	// halaman pemilihan kelas.
+	tambah, err := mainPage.Timeout(500 * time.Millisecond).ElementX(xpathTambah)
+	if err == nil && tambah != nil {
+		ui.LogInfo("Tombol 'Tambah' diklik ulang untuk membuka Halaman Pemilihan Kelas...")
+		tambah.MustClick()
+		return
+	}
+
+	// Frame ter-reset ke dashboard: masuk ulang lewat menu KRS, lalu klik Tambah.
+	navigateKrsMenu(ctx, page)
+	time.Sleep(1500 * time.Millisecond)
+	mainPage = getActivePage(page, "main")
+	tambah, err = mainPage.Timeout(5 * time.Second).ElementX(xpathTambah)
+	if err == nil && tambah != nil {
+		ui.LogInfo("Sudah di daftar KRS, mengklik tombol 'Tambah'...")
+		tambah.MustClick()
+	}
+}
+
 // loginLogic automates the logging in process and waits for the dashboard to appear
 func loginLogic(ctx context.Context, page *rod.Page, baseURL, nim, password string, timeoutSec int) bool {
 	// A. Cek apakah saat ini kita SUDAH berada di dashboard (misal jika browser sudah terbuka dan session aktif)
@@ -137,7 +187,7 @@ func waitUntilWar(ctx context.Context, page *rod.Page, targetTimeStr string, ref
 	if targetTimeStr == "" {
 		return
 	}
-	
+
 	ui.LogInfo("STANDBY: Menunggu jadwal KRS aktif pada jam " + targetTimeStr + "...")
 	lastRefresh := time.Now()
 
@@ -171,9 +221,9 @@ func waitUntilWar(ctx context.Context, page *rod.Page, targetTimeStr string, ref
 }
 
 // StartWarEngine runs the main automated KRS ticking loop
-func StartWarEngine(ctx context.Context, 
-	driver domain.BrowserDriver, 
-	courses []domain.TargetCourse, 
+func StartWarEngine(ctx context.Context,
+	driver domain.BrowserDriver,
+	courses []domain.TargetCourse,
 	schTime string,
 	schRefreshIntervalSec int,
 	schRetryDelaySec float64,
@@ -181,7 +231,7 @@ func StartWarEngine(ctx context.Context,
 	nim, password, baseURL string,
 	ssSaveDir string,
 	ssService domain.ScreenshotService) {
-	
+
 	rodDriver, ok := driver.(*RodDriver)
 	if !ok || rodDriver.page == nil {
 		ui.LogError("Driver browser tidak valid atau belum diinisialisasi!")
@@ -201,7 +251,7 @@ func StartWarEngine(ctx context.Context,
 
 	// 3. Navigasi Menuju Halaman KRS
 	xpathTambah := "//*[(self::a or self::input) and (contains(@value, 'Tambah') or contains(., 'Tambah'))]"
-	
+
 	// Pengecekan awal: Apakah kita sudah berada di halaman Tambah KRS atau halaman pemilihan kelas?
 	mainPageCheck := getActivePage(page, "main")
 	hasTambah, _ := mainPageCheck.Timeout(1 * time.Second).ElementX(xpathTambah)
@@ -227,6 +277,9 @@ func StartWarEngine(ctx context.Context,
 			}
 
 			ui.LogError("Menu KRS tidak ditemukan! Merefresh Dashboard...")
+			// Reload top-level ONLY here: the whole frameset is stale, so a full
+			// reload is the correct reset. The KRS link lives in the menu frame
+			// and is re-found on the next loop iteration.
 			_ = page.Context(ctx).Reload()
 			time.Sleep(2 * time.Second)
 		}
@@ -252,16 +305,13 @@ func StartWarEngine(ctx context.Context,
 		}
 
 		ui.LogInfo(fmt.Sprintf("[%s] Tombol 'Tambah' belum aktif (Percobaan %d). Menyegarkan...", time.Now().Format("15:04:05"), tambahAttempt))
-		
+
 		// Deteksi keberadaan frame (Non-blocking)
 		el, err := page.Timeout(500 * time.Millisecond).Element("frame[name='menu'], iframe[name='menu']")
 		if err == nil && el != nil {
-			// Klik ulang menu KRS pada sidebar jika ber-frame
-			menuPage := getActivePage(page, "menu")
-			krsLink, err := menuPage.Timeout(2 * time.Second).ElementX("//a[contains(., 'Kartu Rencana Studi')]")
-			if err == nil && krsLink != nil {
-				krsLink.MustClick()
-			}
+			// Re-masuk halaman pemilihan kelas via menu KRS (BUKAN top-level reload:
+			// itu hanya me-reset frameset ke dashboard default).
+			reenterKrsPage(ctx, page, xpathTambah)
 		} else {
 			// Refresh biasa jika portal tanpa frame
 			_ = page.Context(ctx).Reload()
@@ -271,9 +321,6 @@ func StartWarEngine(ctx context.Context,
 		time.Sleep(time.Duration(schRetryDelaySec * float64(time.Second)))
 	}
 
-	// Ambil URL form war saat ini
-	info, _ := page.Info()
-	warURL := info.URL
 	attempt := 1
 
 	// 5. Loop War Utama (Centang & Submit Kelas)
@@ -285,7 +332,15 @@ func StartWarEngine(ctx context.Context,
 		_, err := mainPage.Timeout(15 * time.Second).Element(".table-common")
 		if err != nil {
 			ui.LogWarning("Tabel mata kuliah belum muncul. Refreshing...")
-			_ = page.Context(ctx).Navigate(warURL)
+			// Sebelumnya: page.Navigate(warURL) — ini menavigasi TOP FRAME, sehingga
+			// frameset di-reset dan iframe main kembali ke dashboard default tanpa
+			// halaman Tambah KRS. Retry berikutnya tidak pernah menemukan tabel
+			// dan tombol 'Tambah' tidak pernah diklik lagi.
+			reloadFrame(mainPage)
+			time.Sleep(1500 * time.Millisecond)
+			// Klik ulang menu KRS / tombol 'Tambah' agar frame kembali ke halaman
+			// pemilihan kelas (tabel mata kuliah).
+			reenterKrsPage(ctx, page, xpathTambah)
 			time.Sleep(time.Duration(schRetryDelaySec * float64(time.Second)))
 			attempt++
 			continue
@@ -314,7 +369,7 @@ func StartWarEngine(ctx context.Context,
 			if err == nil && len(cols) >= 4 {
 				kw := strings.TrimSpace(cols[2].MustText()) // Kolom kelas
 				mw := strings.TrimSpace(cols[3].MustText()) // Kolom nama mata kuliah
-				
+
 				for _, target := range courses {
 					if strings.Contains(strings.ToLower(mw), strings.ToLower(target.Nama)) && kw == target.Kelas {
 						cb, err := cols[1].Timeout(200 * time.Millisecond).Element("input[name='kodeMkul[]']")
@@ -361,7 +416,12 @@ func StartWarEngine(ctx context.Context,
 			break
 		} else {
 			ui.LogWarning("Mata kuliah target tidak ditemukan pada halaman ini. Menyegarkan...")
-			_ = page.Context(ctx).Navigate(warURL)
+			// Bug yang sama: Navigate(warURL) di top frame me-reset frameset.
+			// Reload frame aktif, lalu re-masuk halaman pemilihan kelas (klik
+			// menu + tombol 'Tambah') agar tabel mata kuliah tampil lagi.
+			reloadFrame(mainPage)
+			time.Sleep(1500 * time.Millisecond)
+			reenterKrsPage(ctx, page, xpathTambah)
 			time.Sleep(time.Duration(schRetryDelaySec * float64(time.Second)))
 			attempt++
 		}
