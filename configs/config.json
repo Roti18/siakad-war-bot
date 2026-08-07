@@ -1,6 +1,6 @@
 {
   "browser": {
-    "headless": true,
+    "headless": false,
     "width": 1920,
     "height": 1080,
     "block_images": true,
@@ -14,7 +14,7 @@
   },
   "schedule": {
     "date": "",
-    "time": "14:00:00",
+    "time": "22:00",
     "standby_before_minutes": 10,
     "refresh_interval_seconds": 300,
     "retry_delay_seconds": 0.5,
