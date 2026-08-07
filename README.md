@@ -1,8 +1,21 @@
-# Go Client - Bot War KRS SIAKAD
+# Bot War KRS Trunojoyo
 
-Aplikasi client berbasis **Go (Golang)** yang dirancang untuk melakukan otomatisasi pengisian Kartu Rencana Studi (KRS) pada portal SIAKAD menggunakan engine browser **Rod** (Chrome DevTools Protocol).
+Bot **War KRS** untuk SIAKAD Trunojoyo, berbasis **Golang & Go-Rod**.
 
-Aplikasi ini dipisahkan secara independen dari Backend Server untuk menjaga arsitektur modular, modularitas, keamanan kredensial, dan performa tinggi.
+**Portable (.exe)** satu file, tanpa dependencies.
+
+---
+
+**LISENSI - WAJIB DAFTAR**
+
+Bot ini berlisensi. Untuk aktivasi lisensi dan mulai war KRS hubungi:
+
+[![Telegram](https://img.shields.io/badge/-Telegram-2CA5E0?style=flat-square&logo=telegram&logoColor=white)](https://t.me/Sincan1805)
+[![Email](https://img.shields.io/badge/-Email-D14836?style=flat-square&logo=gmail&logoColor=white)](mailto:akuronif@gmail.com)
+
+---
+
+Struktur dipisahkan secara independen dari Backend Server untuk menjaga arsitektur modular, modularitas, keamanan kredensial, dan performa tinggi.
 
 ---
 
@@ -26,9 +39,11 @@ client/
 ## Cara Setup & Konfigurasi
 
 ### 1. File Konfigurasi (`client/configs/config.json`)
+
 Sesuaikan parameter browser, jadwal standby, dan daftar mata kuliah target di dalam `client/configs/config.json`.
 
 Contoh isi konfigurasi:
+
 ```json
 {
   "browser": {
@@ -59,7 +74,9 @@ Contoh isi konfigurasi:
 ```
 
 ### 2. Kredensial Pengguna (`.env`)
+
 Untuk keamanan, kredensial sensitif disimpan pada file `.env` di root folder project (searah dengan `go.work`):
+
 ```env
 BASE_URL=https://siakad.xxxxx.ac.id/
 NIM=1234567890
@@ -71,6 +88,7 @@ PASSWORD=password_siakad_kamu
 ## Sistem Screenshot (warResult)
 
 Aplikasi client ini mengimplementasikan **`AsyncScreenshotService`** secara asinkron menggunakan goroutine worker pool:
+
 1. **Asinkron & Non-Blocking**: Proses penangkapan layar dan penulisan file gambar tidak mengganggu proses "war" utama, sehingga bot tetap berjalan secepat mungkin tanpa delay I/O disk.
 2. **Penyimpanan**: Hasil screenshot akan disimpan secara otomatis pada folder `warResult/` dengan subfolder:
    - `warResult/success/` - Saat mata kuliah target berhasil dicentang dan disubmit.
@@ -87,4 +105,11 @@ Jalankan perintah berikut di root folder repository:
 go run cmd/bot/main.go
 ```
 
-> **Catatan Status Migrasi**: Saat ini client masih dalam tahap kerangka arsitektur (skeleton). Struktur dasar seperti Driver Browser (Rod), Enkripsi/Keamanan (Fingerprint), Konfigurasi (config.json), dan Screenshot Service sudah siap, sedangkan modul War Engine utama sedang dalam proses pemindahan dari Python (final.py) ke Go.
+Atau build menjadi satu file executable portable:
+
+```powershell
+.\build.ps1
+# menghasilkan krs-war-bot.exe (tanpa dependencies)
+```
+
+> **PENTING**: Sebelum menjalankan bot, pastikan Anda sudah memiliki **lisensi**, daftar via https://t.me/Sincan1805.
