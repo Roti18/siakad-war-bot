@@ -111,5 +111,3 @@ Atau build menjadi satu file executable portable:
 .\build.ps1
 # menghasilkan krs-war-bot.exe (tanpa dependencies)
 ```
-
-> **PENTING**: Sebelum menjalankan bot, pastikan Anda sudah memiliki **lisensi**, daftar via https://t.me/Sincan1805.

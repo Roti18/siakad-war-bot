@@ -244,8 +244,11 @@ func (c *Config) ConfigureSchedule() {
 	}
 
 	// 4. Max Retry
-	maxRetryStr := ui.Prompt("Maksimal Percobaan Ulang (Max Retry)", strconv.Itoa(c.Schedule.MaxRetry))
+	maxRetryStr := ui.Prompt("Maksimal Percobaan Ulang (Max Retry, ketik 0 untuk Unlimited)", strconv.Itoa(c.Schedule.MaxRetry))
 	if m, err := strconv.Atoi(maxRetryStr); err == nil {
+		if m < 0 {
+			m = 0
+		}
 		c.Schedule.MaxRetry = m
 	}
 	c.mu.Unlock()
@@ -272,7 +275,11 @@ func (c *Config) ShowCurrentSettings() {
 	ui.BulletPoint("Waktu KRS", c.Schedule.Time)
 	ui.BulletPoint("Tanggal KRS", c.Schedule.Date)
 	ui.BulletPoint("Delay Retry", strconv.FormatFloat(c.Schedule.RetryDelaySec, 'f', -1, 64)+" detik")
-	ui.BulletPoint("Max Retry", strconv.Itoa(c.Schedule.MaxRetry))
+	if c.Schedule.MaxRetry == 0 {
+		ui.BulletPoint("Max Retry", "Unlimited (Tak Terbatas)")
+	} else {
+		ui.BulletPoint("Max Retry", strconv.Itoa(c.Schedule.MaxRetry))
+	}
 	
 	ui.LogInfo("=== TARGET KURSUS ===")
 	if len(c.Courses) == 0 {

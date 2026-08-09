@@ -324,7 +324,7 @@ func StartWarEngine(ctx context.Context,
 	attempt := 1
 
 	// 5. Loop War Utama (Centang & Submit Kelas)
-	for attempt <= schMaxRetry {
+	for schMaxRetry == 0 || attempt <= schMaxRetry {
 		ui.LogInfo(fmt.Sprintf("--- PERCOBAAN KRS WAR KE-%d ---", attempt))
 		mainPage := getActivePage(page, "main")
 

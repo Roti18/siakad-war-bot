@@ -10,6 +10,7 @@ import (
 	"github.com/Roti18/siakad-war-bot/internal/config"
 	"github.com/Roti18/siakad-war-bot/internal/security"
 	"github.com/Roti18/siakad-war-bot/internal/ui"
+	"github.com/Roti18/siakad-war-bot/shared/dto"
 )
 
 func main() {
@@ -45,29 +46,37 @@ func main() {
 	}
 	ui.BulletPoint("API Server URL", apiServerURL)
 
-	// 3. Load or Prompt License Key
-	licenseKey, err := auth.GetSavedLicenseKey(ctx)
+	// 3. Load or Prompt License Key (with loop for retry)
+	var resp *dto.LicenseVerifyResponse
+	for {
+		licenseKey, err := auth.GetSavedLicenseKey(ctx)
 
-	if err != nil || strings.TrimSpace(licenseKey) == "" {
-		ui.LogWarning("Lisensi tidak ditemukan di penyimpanan lokal.")
-		licenseKey = ui.PromptRequired("Masukkan Kunci Lisensi (License Key)")
-	} else {
-		ui.LogInfo("Lisensi ditemukan di lokal: " + licenseKey)
-		if !ui.PromptConfirm("Gunakan lisensi lokal ini?", true) {
-			licenseKey = ui.PromptRequired("Masukkan Kunci Lisensi Baru")
+		if err != nil || strings.TrimSpace(licenseKey) == "" {
+			ui.LogWarning("Lisensi tidak ditemukan di penyimpanan lokal.")
+			licenseKey = ui.PromptRequired("Masukkan Kunci Lisensi (License Key)")
+		} else {
+			ui.LogInfo("Lisensi ditemukan di lokal: " + licenseKey)
+			if !ui.PromptConfirm("Gunakan lisensi lokal ini?", true) {
+				licenseKey = ui.PromptRequired("Masukkan Kunci Lisensi Baru")
+			}
 		}
-	}
 
-	// 4. Verify License with Server
-	ui.LogInfo("Memverifikasi lisensi ke server...")
-	resp, err := auth.VerifyLicense(ctx, apiServerURL, licenseKey)
-	if err != nil {
-		ui.LogError("Verifikasi Lisensi Gagal!")
-		ui.BulletPoint("ErrorDetail", err.Error())
-		// Bersihkan sesi jika gagal
-		_ = auth.ClearSession(ctx)
-		ui.Footer()
-		return
+		// 4. Verify License with Server
+		ui.LogInfo("Memverifikasi lisensi ke server...")
+		resp, err = auth.VerifyLicense(ctx, apiServerURL, licenseKey)
+		if err != nil {
+			ui.LogError("Verifikasi Lisensi Gagal!")
+			ui.BulletPoint("ErrorDetail", err.Error())
+			// Bersihkan sesi jika gagal
+			_ = auth.ClearSession(ctx)
+			
+			if !ui.PromptConfirm("Lisensi ditolak. Coba masukkan lisensi lain?", true) {
+				ui.Footer()
+				return
+			}
+			continue
+		}
+		break // sukses verifikasi
 	}
 
 	// 5. Display Verification Success Details
