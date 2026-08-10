@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
+	"runtime"
+	"strconv"
 
 	"github.com/Roti18/siakad-war-bot/internal/domain"
 
@@ -13,8 +16,9 @@ import (
 )
 
 type RodDriver struct {
-	browser *rod.Browser
-	page    *rod.Page
+	browser  *rod.Browser
+	page     *rod.Page
+	launcher *launcher.Launcher
 }
 
 func NewBrowserDriver() domain.BrowserDriver {
@@ -55,6 +59,8 @@ func (d *RodDriver) Launch(ctx context.Context, headless bool, profileMode strin
 	if profileMode == "Persistent" {
 		l.UserDataDir("./chrome_profile")
 	}
+
+	d.launcher = l
 
 	url, err := l.Launch()
 	if err != nil {
@@ -150,8 +156,29 @@ func (d *RodDriver) TakeScreenshot(ctx context.Context) ([]byte, error) {
 }
 
 func (d *RodDriver) Close() error {
+	// Coba tutup via CDP dulu (graceful)
 	if d.browser != nil {
-		return d.browser.Close()
+		_ = d.browser.Close()
+	}
+	// Force kill proses Chrome via launcher PID (memastikan browser benar-benar mati)
+	if d.launcher != nil {
+		pid := d.launcher.PID()
+		if pid != 0 {
+			killBrowserProcess(pid)
+		}
 	}
 	return nil
+}
+
+// killBrowserProcess force-kills a browser process and its children by PID
+func killBrowserProcess(pid int) {
+	pidStr := strconv.Itoa(pid)
+	switch runtime.GOOS {
+	case "windows":
+		// /T = kill child processes, /F = force
+		_ = exec.Command("taskkill", "/PID", pidStr, "/T", "/F").Run()
+	default:
+		// kill process group on Linux/macOS
+		_ = exec.Command("kill", "-9", "-"+pidStr).Run()
+	}
 }
