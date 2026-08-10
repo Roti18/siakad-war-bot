@@ -505,19 +505,18 @@ func StartWarEngine(ctx context.Context,
 							ssService.QueueScreenshot(ctx, filename, ssData)
 						}
 
-						// Navigasi ulang ke halaman pemilihan kelas (BUKAN history.back)
-						// history.back() tidak bisa dipakai karena halaman kelas di-load via POST form
-						ui.LogWarning("Matkul gagal! Navigasi ulang ke halaman pemilihan kelas...")
+						// Navigasi ulang ke halaman pemilihan kelas (Fast-Track Responsive Recovery)
+						ui.LogWarning("Matkul gagal! Menyiapkan retry kilat...")
 						navigateKrsMenu(ctx, page)
-						time.Sleep(3 * time.Second)
-						// Klik tombol Tambah lagi
+
+						// Langsung monitor frame utama sampai tombol Tambah muncul (tanpa sleep statis)
 						retryMain := getActivePage(page, "main")
 						retryTambah, errT := retryMain.Timeout(10 * time.Second).ElementX(xpathTambah)
 						if errT == nil && retryTambah != nil {
 							ui.LogInfo("Mengklik ulang tombol 'Tambah'...")
-							_ = retryMain.Timeout(10 * time.Second).WaitStable(1 * time.Second)
+							time.Sleep(500 * time.Millisecond)
 							retryTambah.MustClick()
-							_ = page.Timeout(15 * time.Second).WaitStable(1 * time.Second)
+							_ = page.Timeout(10 * time.Second).WaitStable(500 * time.Millisecond)
 						}
 					} else {
 						// Semua berhasil!
