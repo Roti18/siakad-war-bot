@@ -21,3 +21,5 @@ graphify-out/
 
 # Local target courses config (contains real class selections)
 configs/config.json
+
+dom/
