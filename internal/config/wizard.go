@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"strconv"
+	"syscall"
 
 	"github.com/Roti18/siakad-war-bot/internal/browser"
 	"github.com/Roti18/siakad-war-bot/internal/domain"
@@ -69,7 +71,16 @@ func (c *Config) RunMainMenu() {
 				ui.Footer()
 				break
 			}
-			defer driver.Close()
+
+			// Signal handler: pastikan browser mati saat Ctrl+C
+			sigChan := make(chan os.Signal, 1)
+			signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+			go func() {
+				<-sigChan
+				ui.LogWarning("Sinyal interrupt diterima, menutup browser...")
+				_ = driver.Close()
+				os.Exit(0)
+			}()
 
 			baseURL := os.Getenv("BASE_URL")
 			if baseURL == "" {
@@ -80,6 +91,10 @@ func (c *Config) RunMainMenu() {
 
 			// 3. Jalankan Engine KRS War Utama
 			browser.StartWarEngine(ctx, driver, c.Courses, c.Schedule.Time, c.Schedule.RefreshIntervalSec, c.Schedule.RetryDelaySec, c.Schedule.MaxRetry, nim, password, baseURL, c.Screenshot.SaveDirectory, ssService)
+			
+			// Tutup browser secara eksplisit setelah war selesai
+			signal.Stop(sigChan) // Berhenti menangkap sinyal
+			_ = driver.Close()
 			ui.Footer()
 		case "2":
 			c.ConfigureBrowser()
