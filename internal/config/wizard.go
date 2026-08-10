@@ -252,13 +252,7 @@ func (c *Config) ConfigureSchedule() {
 	// 2. Date
 	c.Schedule.Date = ui.Prompt("Tanggal KRS Aktif (YYYY-MM-DD, kosongkan jika hari ini)", c.Schedule.Date)
 
-	// 3. Retry Delay
-	delayStr := ui.Prompt("Delay Percobaan Ulang (dalam detik, misal 0.5)", strconv.FormatFloat(c.Schedule.RetryDelaySec, 'f', -1, 64))
-	if d, err := strconv.ParseFloat(delayStr, 64); err == nil {
-		c.Schedule.RetryDelaySec = d
-	}
-
-	// 4. Max Retry
+	// 3. Max Retry
 	maxRetryStr := ui.Prompt("Maksimal Percobaan Ulang (Max Retry, ketik 0 untuk Unlimited)", strconv.Itoa(c.Schedule.MaxRetry))
 	if m, err := strconv.Atoi(maxRetryStr); err == nil {
 		if m < 0 {
