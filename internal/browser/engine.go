@@ -131,22 +131,23 @@ func loginLogic(ctx context.Context, page *rod.Page, baseURL, nim, password stri
 	// E. Jika form login ditemukan, lakukan input credentials
 	ui.LogInfo("Halaman login berhasil dimuat. Menyiapkan autentikasi...")
 	
-	// Input username dengan delay kecil agar form event ke-trigger
-	usernameEl.MustInput(nim)
-	time.Sleep(500 * time.Millisecond)
+	// Input username & password dengan event dispatch agar terdaftar di JavaScript form
+	usernameEl.MustSelectAllText().MustInput(nim)
+	_, _ = usernameEl.Eval("this.dispatchEvent(new Event('input', { bubbles: true })); this.dispatchEvent(new Event('change', { bubbles: true }));")
+	time.Sleep(300 * time.Millisecond)
 
 	passwordEl, err := page.Timeout(5 * time.Second).Element("#password")
 	if err != nil {
 		ui.LogError("Input field 'password' tidak ditemukan!")
 		return false
 	}
-	passwordEl.MustInput(password)
-	time.Sleep(500 * time.Millisecond)
+	passwordEl.MustSelectAllText().MustInput(password)
+	_, _ = passwordEl.Eval("this.dispatchEvent(new Event('input', { bubbles: true })); this.dispatchEvent(new Event('change', { bubbles: true }));")
+	time.Sleep(300 * time.Millisecond)
 
 	// F. Klik Tombol Login
 	loginBtn, err := page.Timeout(5 * time.Second).ElementX("//input[@type='button' and @value='Login']")
 	if err != nil {
-		// Fallback ke input submit standar
 		loginBtn, err = page.Timeout(5 * time.Second).Element("input[type='submit']")
 	}
 	if err == nil && loginBtn != nil {
@@ -157,51 +158,59 @@ func loginLogic(ctx context.Context, page *rod.Page, baseURL, nim, password stri
 		return false
 	}
 
-	ui.LogInfo("Mengirim data masuk... Menunggu halaman dashboard...")
+	ui.LogInfo("Mengirim data masuk... Menunggu konfirmasi login...")
 
-	// G. Deteksi Dashboard Berhasil
+	// G. Deteksi Dashboard Berhasil vs Gagal Login
 	start := time.Now()
 	for time.Since(start) < time.Duration(timeoutSec)*time.Second {
+		// 1. Deteksi Halaman Gagal Login (misal: "User Name dan Password tidak boleh kosong")
+		failInfo, errFail := page.Timeout(200 * time.Millisecond).Element("#login-box-info, img[alt='Login tidak berhasil']")
+		if errFail == nil && failInfo != nil {
+			ui.LogWarning("Login tidak berhasil (Input belum terkirim sempurna). Mengulang login otomatis...")
+			time.Sleep(1 * time.Second)
+			kembaliLink, errK := page.ElementX("//a[contains(., 'kembali')]")
+			if errK == nil && kembaliLink != nil {
+				_ = kembaliLink.Click(proto.InputMouseButtonLeft, 1)
+			} else {
+				_ = page.Navigate(baseURL + "index.php")
+			}
+			time.Sleep(1500 * time.Millisecond)
+			return loginLogic(ctx, page, baseURL, nim, password, timeoutSec)
+		}
+
+		bodyEl, errB := page.Timeout(200 * time.Millisecond).Element("body")
+		if errB == nil && bodyEl != nil {
+			pageText, errT := bodyEl.Text()
+			if errT == nil {
+				lowerText := strings.ToLower(pageText)
+				if strings.Contains(lowerText, "login tidak berhasil") || strings.Contains(lowerText, "tidak boleh kosong") {
+					ui.LogWarning("Login tidak berhasil terdeteksi dari teks halaman. Mengulang login...")
+					time.Sleep(1 * time.Second)
+					_ = page.Navigate(baseURL + "index.php")
+					time.Sleep(1500 * time.Millisecond)
+					return loginLogic(ctx, page, baseURL, nim, password, timeoutSec)
+				}
+			}
+		}
+
 		info, _ := page.Info()
 		if info != nil && strings.Contains(strings.ToLower(info.URL), "utama.php") {
 			ui.LogSuccess("Login Berhasil! (Dashboard utama.php)")
 			return true
 		}
 
-		// A. Cek keberadaan frame menu (Non-blocking dengan 500ms timeout)
-		el, err := page.Timeout(500 * time.Millisecond).ElementsX("//frame[@name='menu'] | //iframe[@name='menu']")
+		// 2. Cek keberadaan frame menu
+		el, err := page.Timeout(300 * time.Millisecond).ElementsX("//frame[@name='menu'] | //iframe[@name='menu']")
 		if err == nil && len(el) > 0 {
 			ui.LogSuccess("Login Berhasil! (Dashboard Frame)")
 			return true
 		}
 
-		// B. Cek link KRS langsung (Portal Baru) (Non-blocking dengan 500ms timeout)
-		links, err := page.Timeout(500 * time.Millisecond).ElementsX("//a[contains(., 'Kartu Rencana Studi')]")
+		// 3. Cek link KRS langsung (Portal Baru)
+		links, err := page.Timeout(300 * time.Millisecond).ElementsX("//a[contains(., 'Kartu Rencana Studi')]")
 		if err == nil && len(links) > 0 {
 			ui.LogSuccess("Login Berhasil! (Portal Tanpa Frame)")
 			return true
-		}
-
-		// C. Cek Fallback: Form login (#username) sudah hilang, dan URL bukan halaman login awal
-		_, err = page.Timeout(200 * time.Millisecond).Element("#username")
-		if err != nil {
-			if info != nil && !strings.Contains(strings.ToLower(info.URL), "index.php") && !strings.Contains(strings.ToLower(info.URL), "login") {
-				// Cek apakah halaman ini adalah halaman error
-				bodyEl, err := page.Element("body")
-				if err == nil && bodyEl != nil {
-					pageText, err := bodyEl.Text()
-					if err == nil {
-						lowerText := strings.ToLower(pageText)
-						if strings.Contains(lowerText, "login tidak berhasil") || strings.Contains(lowerText, "tidak boleh kosong") {
-							ui.LogError("Terdeteksi gagal login karena input tidak terbaca! Melakukan login ulang...")
-							return loginLogic(ctx, page, baseURL, nim, password, timeoutSec)
-						}
-					}
-				}
-				
-				ui.LogSuccess("Login Berhasil! (Form login hilang & Halaman berpindah)")
-				return true
-			}
 		}
 
 		time.Sleep(500 * time.Millisecond)
@@ -356,15 +365,37 @@ func StartWarEngine(ctx context.Context,
 		time.Sleep(time.Duration(schRetryDelaySec * float64(time.Second)))
 	}
 
+	// Tracking status keberhasilan masing-masing mata kuliah
+	pendingCourses := append([]domain.TargetCourse{}, courses...)
+	var securedCourses []domain.TargetCourse
+
 	attempt := 1
 
 	// 5. Loop War Utama (Centang & Submit Kelas)
 	for schMaxRetry == 0 || attempt <= schMaxRetry {
-		ui.LogInfo(fmt.Sprintf("--- PERCOBAAN KRS WAR KE-%d ---", attempt))
+		if len(pendingCourses) == 0 {
+			ui.LogSuccess(fmt.Sprintf("SEMUA (%d) MATA KULIAH TARGET TELAH BERHASIL DIAMBIL!", len(courses)))
+			goto warDone
+		}
+
+		ui.LogWarHeader(attempt, len(pendingCourses))
+
+		if len(securedCourses) > 0 {
+			ui.LogBranch("STATUS", fmt.Sprintf("Mata Kuliah SUDAH AMAN (%d):", len(securedCourses)), false)
+			for _, s := range securedCourses {
+				ui.LogSubBranch("AMAN", fmt.Sprintf("%s (%s)", s.Nama, s.Kelas), false)
+			}
+		}
+
+		ui.LogBranch("TARGET", fmt.Sprintf("Mata Kuliah SEDANG DIPERJUANGKAN (%d):", len(pendingCourses)), false)
+		for _, p := range pendingCourses {
+			ui.LogSubBranch("TARGET", fmt.Sprintf("%s (%s)", p.Nama, p.Kelas), false)
+		}
+
 		mainPage := getActivePage(page, "main")
 
 		if isNetworkError(page) || isNetworkError(mainPage) {
-			ui.LogWarning("Koneksi terputus saat mencoba load KRS (Network Error)! Reload frame...")
+			ui.LogBranch("NET-ERR", "Koneksi terputus saat mencoba load KRS! Reload frame...", false)
 			reloadFrame(mainPage)
 			time.Sleep(3 * time.Second)
 			attempt++
@@ -374,7 +405,7 @@ func StartWarEngine(ctx context.Context,
 		// Tunggu hingga tabel mata kuliah termuat
 		_, err := mainPage.Timeout(15 * time.Second).Element(".table-common")
 		if err != nil {
-			ui.LogWarning("Tabel mata kuliah belum muncul. Re-navigasi...")
+			ui.LogBranch("WARN", "Tabel mata kuliah belum muncul. Re-navigasi...", false)
 			reenterKrsPage(ctx, page, xpathTambah)
 			attempt++
 			continue
@@ -390,7 +421,7 @@ func StartWarEngine(ctx context.Context,
 				_, _ = exp.Eval("this.click()")
 			}
 		}
-		time.Sleep(2 * time.Second)
+		time.Sleep(1 * time.Second)
 
 		// Memindai baris-baris kelas pada tabel (dengan retry jika DOM masih stale)
 		mainPage = getActivePage(page, "main") // Re-acquire fresh reference
@@ -400,12 +431,12 @@ func StartWarEngine(ctx context.Context,
 			if err == nil {
 				break
 			}
-			ui.LogWarning(fmt.Sprintf("DOM belum stabil (percobaan %d/3), menunggu...", retryRow+1))
-			time.Sleep(3 * time.Second)
+			ui.LogBranch("WARN", fmt.Sprintf("DOM belum stabil (percobaan %d/3), menunggu...", retryRow+1), false)
+			time.Sleep(2 * time.Second)
 			mainPage = getActivePage(page, "main") // Re-acquire
 		}
 		if err != nil {
-			ui.LogError("Gagal memindai baris tabel setelah 3x retry. Re-navigasi...")
+			ui.LogBranch("ERROR", "Gagal memindai baris tabel setelah 3x retry. Re-navigasi...", false)
 			reenterKrsPage(ctx, page, xpathTambah)
 			attempt++
 			continue
@@ -424,7 +455,7 @@ func StartWarEngine(ctx context.Context,
 				kw := strings.TrimSpace(kwText) // Kolom kelas
 				mw := strings.TrimSpace(mwText) // Kolom nama mata kuliah
 
-				for _, target := range courses {
+				for _, target := range pendingCourses {
 					if strings.Contains(strings.ToLower(mw), strings.ToLower(target.Nama)) && kw == target.Kelas {
 						cb, err := cols[1].Element("input[name='kodeMkul[]']")
 						if err == nil && cb != nil {
@@ -433,10 +464,10 @@ func StartWarEngine(ctx context.Context,
 							if err == nil {
 								if !checkedVal.Bool() {
 									_ = cb.Click(proto.InputMouseButtonLeft, 1) // Safe click tanpa panic
-									ui.LogSuccess(fmt.Sprintf("DICENTANG: %s (%s)", mw, kw))
-									time.Sleep(300 * time.Millisecond) // jeda setelah mencentang agar sinkron
+									ui.LogBranch("CENTANG", fmt.Sprintf("Berhasil dicentang: %s (%s)", mw, kw), false)
+									time.Sleep(200 * time.Millisecond) // jeda setelah mencentang agar sinkron
 								} else {
-									ui.LogSuccess(fmt.Sprintf("SUDAH TERCENTANG: %s (%s)", mw, kw))
+									ui.LogBranch("CENTANG", fmt.Sprintf("Sudah tercentang: %s (%s)", mw, kw), false)
 								}
 								tickedCount++
 							}
@@ -448,28 +479,25 @@ func StartWarEngine(ctx context.Context,
 
 		// Jika ada mata kuliah target yang tercentang, lakukan submit
 		if tickedCount > 0 {
-			ui.LogInfo(fmt.Sprintf("Menyerahkan %d mata kuliah target ke SIAKAD...", tickedCount))
-			time.Sleep(500 * time.Millisecond) // jeda sebelum klik submit agar halaman stabil
+			ui.LogBranch("SUBMIT", fmt.Sprintf("Mengirim %d mata kuliah target ke server SIAKAD...", tickedCount), false)
+			time.Sleep(400 * time.Millisecond) // jeda sebelum klik submit agar halaman stabil
 			submitBtn, err := mainPage.ElementX("//input[@name='btnProses' or @name='btnAdd']")
 			if err == nil && submitBtn != nil {
 				_ = submitBtn.Click(proto.InputMouseButtonLeft, 1)
 			} else {
-				ui.LogError("Tombol submit (btnProses/btnAdd) tidak ditemukan!")
+				ui.LogBranch("ERROR", "Tombol submit (btnProses/btnAdd) tidak ditemukan!", false)
 				attempt++
 				continue
 			}
 
-			// Tunggu respon server — halaman harus berpindah dari "Daftar Matakuliah
-			// Ditawarkan" ke halaman "Hasil Tambah KRS" sebelum kita bisa menilai
-			// apakah pengambilan berhasil atau gagal.
-			ui.LogInfo(fmt.Sprintf("Menunggu konfirmasi server... Sabar %ds", sabarWait))
+			ui.LogBranch("WAIT", fmt.Sprintf("Menunggu respon konfirmasi server (Maksimal %ds)...", sabarWait), false)
 
 			// Tahap 1: Tunggu sampai halaman BERUBAH (bukan lagi halaman pemilihan kelas)
 			pageChanged := false
 			startWait := time.Now()
 			for time.Since(startWait) < time.Duration(sabarWait)*time.Second {
 				if isNetworkError(page) {
-					ui.LogWarning("Koneksi terputus saat submit (Network Error)!")
+					ui.LogBranch("NET-ERR", "Koneksi terputus saat submit! Merefresh frame...", false)
 					reloadFrame(mainPage)
 					time.Sleep(3 * time.Second)
 					break
@@ -492,12 +520,10 @@ func StartWarEngine(ctx context.Context,
 				// Halaman sudah berpindah ke "Hasil Tambah KRS" → kita bisa analisis
 				if strings.Contains(lowerText, "hasil tambah krs") {
 					pageChanged = true
-					ui.LogInfo("Halaman 'Hasil Tambah KRS' terdeteksi, menganalisis hasil...")
+					ui.LogBranch("ANALISIS", "Halaman 'Hasil Tambah KRS' diterima! Membedah status matkul...", false)
 
 					// Cek apakah ada matkul yang GAGAL
 					if strings.Contains(lowerText, "tidak berhasil") || strings.Contains(lowerText, "penuh") || strings.Contains(lowerText, "prasyarat") || strings.Contains(lowerText, "bentrok") {
-						ui.LogWarning("Terdeteksi matkul gagal diambil di halaman Hasil Tambah KRS.")
-
 						// Screenshot halaman hasil gagal untuk referensi
 						ssData, ssErr := driver.TakeScreenshot(ctx)
 						if ssErr == nil && ssService != nil {
@@ -505,27 +531,36 @@ func StartWarEngine(ctx context.Context,
 							ssService.QueueScreenshot(ctx, filename, ssData)
 						}
 
-						// Navigasi ulang ke halaman pemilihan kelas (Fast-Track Responsive Recovery)
-						ui.LogWarning("Matkul gagal! Menyiapkan retry kilat...")
+						for _, p := range pendingCourses {
+							ui.LogSubBranch("GAGAL", fmt.Sprintf("%s (%s) -> Ditolak server (Kelas penuh / Prasyarat / Bentrok)", p.Nama, p.Kelas), false)
+						}
+
+						ui.LogBranch("RETRY", fmt.Sprintf("%d matkul belum berhasil. Menyiapkan retry kilat...", len(pendingCourses)), true)
 						navigateKrsMenu(ctx, page)
 
 						// Langsung monitor frame utama sampai tombol Tambah muncul (tanpa sleep statis)
 						retryMain := getActivePage(page, "main")
 						retryTambah, errT := retryMain.Timeout(10 * time.Second).ElementX(xpathTambah)
 						if errT == nil && retryTambah != nil {
-							ui.LogInfo("Mengklik ulang tombol 'Tambah'...")
 							time.Sleep(500 * time.Millisecond)
 							retryTambah.MustClick()
 							_ = page.Timeout(10 * time.Second).WaitStable(500 * time.Millisecond)
 						}
 					} else {
 						// Semua berhasil!
+						for _, p := range pendingCourses {
+							ui.LogSubBranch("SUKSES", fmt.Sprintf("%s (%s) -> Berhasil masuk KRS!", p.Nama, p.Kelas), false)
+							securedCourses = append(securedCourses, p)
+						}
+						pendingCourses = []domain.TargetCourse{}
+
 						ssData, ssErr := driver.TakeScreenshot(ctx)
 						if ssErr == nil && ssService != nil {
 							filename := fmt.Sprintf("success/war_success_attempt_%d.png", attempt)
 							ssService.QueueScreenshot(ctx, filename, ssData)
 						}
-						ui.LogSuccess("SEMUA mata kuliah berhasil disubmit! Silakan periksa dashboard SIAKAD Anda.")
+						ui.LogBranch("SUKSES", "SEMUA mata kuliah target berhasil diambil!", true)
+						ui.LogSuccess("WAR SELESAI: Seluruh mata kuliah target sukses terdaftar di SIAKAD.")
 						goto warDone
 					}
 					break
@@ -534,12 +569,19 @@ func StartWarEngine(ctx context.Context,
 				// Halaman sudah berpindah ke Kartu Rencana Studi (sukses tanpa halaman hasil)
 				if strings.Contains(lowerText, "kartu rencana studi") && !strings.Contains(lowerText, "daftar matakuliah ditawarkan") {
 					pageChanged = true
+					for _, p := range pendingCourses {
+						ui.LogSubBranch("SUKSES", fmt.Sprintf("%s (%s) -> Berhasil masuk KRS!", p.Nama, p.Kelas), false)
+						securedCourses = append(securedCourses, p)
+					}
+					pendingCourses = []domain.TargetCourse{}
+
 					ssData, ssErr := driver.TakeScreenshot(ctx)
 					if ssErr == nil && ssService != nil {
 						filename := fmt.Sprintf("success/war_success_attempt_%d.png", attempt)
 						ssService.QueueScreenshot(ctx, filename, ssData)
 					}
-					ui.LogSuccess("Mata kuliah berhasil disubmit! Silakan periksa dashboard SIAKAD Anda.")
+					ui.LogBranch("SUKSES", "SEMUA mata kuliah target berhasil diambil!", true)
+					ui.LogSuccess("WAR SELESAI: Seluruh mata kuliah target sukses terdaftar di SIAKAD.")
 					goto warDone
 				}
 
@@ -547,14 +589,14 @@ func StartWarEngine(ctx context.Context,
 			}
 
 			if !pageChanged {
-				ui.LogWarning("Timeout menunggu halaman hasil. Server tidak merespon, merefresh...")
+				ui.LogBranch("WARN", "Timeout menunggu halaman hasil. Server tidak merespon, merefresh...", true)
 				reenterKrsPage(ctx, page, xpathTambah)
 				time.Sleep(2 * time.Second)
 			}
 			attempt++
 			continue
 		} else {
-			ui.LogWarning("Mata kuliah target tidak ditemukan pada halaman ini. Menunggu...")
+			ui.LogBranch("WARN", "Mata kuliah target tidak ditemukan pada halaman ini. Menunggu...", true)
 			time.Sleep(time.Duration(schRetryDelaySec * float64(time.Second)))
 			attempt++
 		}
