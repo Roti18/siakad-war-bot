@@ -26,3 +26,18 @@ Biasanya cukup lewat menu di aplikasi. Kalau mau edit manual:
 - `configs/config.json` berisi mata kuliah target, jadwal, dan pengaturan browser. Contohnya ada di `configs/config.example.json`.
 
 Nama mata kuliah harus sama persis dengan yang tertulis di SIAKAD.
+
+## Progress
+
+Sudah:
+
+- [x] Login otomatis dan ambil mata kuliah lewat browser (Go-Rod + Chromium)
+- [x] Jadwal war, standby, dan retry otomatis
+- [x] Screenshot hasil sukses/gagal
+- [x] Server lisensi dihapus, sekarang open source
+
+Soon:
+
+- [ ] Reverse engineer API SIAKAD: login, ambil daftar kelas, lalu submit KRS langsung lewat HTTP tanpa browser (jauh lebih cepat)
+- [ ] Login manual di browser lalu bot memakai session/cookie-nya (aman untuk akun yang memakai 2FA, password tidak disimpan)
+- [ ] Tes langsung di periode KRS berikutnya
