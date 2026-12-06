@@ -1,0 +1,27 @@
+# Client Compiled Binaries
+/bot
+bot.exe
+/client
+client.exe
+krs-war-bot.exe
+*.exe
+
+# Local Chrome Profile cache (used for session persistence in Persistent profile mode)
+chrome_profile/
+
+# Local credentials
+.env
+credentials.dat
+
+# Screenshots directory
+warResult/
+
+# graphify knowledge graph output
+graphify-out/
+
+# Local target courses config (contains real class selections)
+configs/config.json
+
+dom/
+
+cred.txt
