@@ -2,6 +2,8 @@
 
 The SIAKAD War Bot Client is a high-performance automation tool designed to secure university classes during the competitive course registration period ("War KRS"). It automates the login and class selection process on the university's academic portal, executing actions at precisely scheduled times to ensure students get their desired courses without manual refreshing.
 
+The project is now **free and open source (MIT)**. The license server has been shut down, so the bot runs without any license key.
+
 # Features
 
 - Automated browser navigation and form submission for course registration.
@@ -9,13 +11,16 @@ The SIAKAD War Bot Client is a high-performance automation tool designed to secu
 - Precision scheduling with automatic retry and standby mechanics.
 - Asynchronous screenshot capturing for auditing success and failure states.
 - Aggressive network asset blocking (images, CSS, media) to maximize page load speed.
+- No license key, no account, no external server: everything runs locally.
 
 # Technical Implementation
 
-This tool functions as a standalone client communicating directly with the university portal. No license server, no account — it is open source (MIT).
+This tool functions as a standalone client communicating directly with the university portal. It does not contact any other server.
 
 ### Requirements
 - Windows environment (for the pre-built executable).
+- An active SIAKAD account (NIM and password).
+- Internet connection. Chromium is downloaded automatically on the first run if it is not installed.
 
 ### Installation
 
@@ -51,13 +56,13 @@ This warning can occur because the executable is new, has limited reputation wit
 
 If your antivirus explicitly reports the file as **malware, a virus, Trojan, or another specific threat**, do **not** blindly bypass the detection.
 
-First verify that the executable came from the official release and that you have the expected version. If the detection persists, contact the project administrator before attempting to restore or execute the file.
+First verify that the executable came from the official release and that you have the expected version. Since the project is open source, you can also build the executable yourself from source with `.\build.ps1`. If the detection persists, open an issue on the [GitHub repository](https://github.com/Roti18/siakad-war-bot/issues).
 
 > Important: Do not disable Windows Defender, SmartScreen, or your antivirus globally. The More info → Run anyway procedure above applies specifically to the Windows SmartScreen "Windows protected your PC" warning for a trusted release.
 
 
 ### Configuration
-Configuration is split between environment variables and a JSON file. 
+Configuration is split between environment variables and a JSON file. Both can be edited from the in-app menu, so manual editing is optional.
 
 **Environment variables** are stored in a `.env` file at the root:
 ```env
@@ -88,7 +93,7 @@ PASSWORD=your_siakad_password
 ```
 
 ### Database setup
-The client does not use a traditional database. Everything lives in `.env` and `configs/config.json`.
+The client does not use a database. All settings live in `.env` and `configs/config.json` on the user's machine.
 
 ### How to run the project
 
@@ -121,7 +126,7 @@ go run cmd/bot/main.go
   • [2] Konfigurasi Browser (Headless, Block Assets)
   • [3] Atur Target Mata Kuliah (Courses)
   • [4] Konfigurasi Jadwal & Percobaan (Schedule)
-  • [5] Konfigurasi Akun & Server (.env)
+  • [5] Konfigurasi Akun (.env)
   • [6] Lihat Pengaturan Saat Ini
   • [7] Keluar (Exit)
 [INPUT] Pilih menu (1-7) (1): 4
@@ -138,7 +143,7 @@ go run cmd/bot/main.go
   • [2] Konfigurasi Browser (Headless, Block Assets)
   • [3] Atur Target Mata Kuliah (Courses)
   • [4] Konfigurasi Jadwal & Percobaan (Schedule)
-  • [5] Konfigurasi Akun & Server (.env)
+  • [5] Konfigurasi Akun (.env)
   • [6] Lihat Pengaturan Saat Ini
   • [7] Keluar (Exit)
 [INPUT] Pilih menu (1-7) (1): 2
@@ -159,7 +164,7 @@ go run cmd/bot/main.go
   • [2] Konfigurasi Browser (Headless, Block Assets)
   • [3] Atur Target Mata Kuliah (Courses)
   • [4] Konfigurasi Jadwal & Percobaan (Schedule)
-  • [5] Konfigurasi Akun & Server (.env)
+  • [5] Konfigurasi Akun (.env)
   • [6] Lihat Pengaturan Saat Ini
   • [7] Keluar (Exit)
 [INPUT] Pilih menu (1-7) (1):
@@ -267,7 +272,7 @@ go run cmd/bot/main.go
   • [2] Konfigurasi Browser (Headless, Block Assets)
   • [3] Atur Target Mata Kuliah (Courses)
   • [4] Konfigurasi Jadwal & Percobaan (Schedule)
-  • [5] Konfigurasi Akun & Server (.env)
+  • [5] Konfigurasi Akun (.env)
   • [6] Lihat Pengaturan Saat Ini
   • [7] Keluar (Exit)
 [INPUT] Pilih menu (1-7) (1): 7
@@ -276,16 +281,23 @@ go run cmd/bot/main.go
 [INFO]    Terima kasih telah menggunakan KRS War Bot!
 ```
 
+### warResult/success
+
+![war_success_attempt_3_n-190aee07](https://porto.rynds.my.id/projects/siakad-war-bot/war_success_attempt_3_n-190aee07-original.png)
+ 
+
 ### Main workflow
-1. **Initialization**: The bot verifies the `.env` file and reads `config.json`.
+1. **Initialization**: The bot verifies the `.env` file (running a setup wizard if it is incomplete) and reads `config.json`.
 2. **Configuration UI**: The user is presented with a terminal menu to adjust courses or timing.
 3. **Standby**: The bot waits idly until the target schedule time approaches.
 4. **Execution**: A Chromium instance is launched via Go-Rod. It navigates to the portal, blocks unnecessary assets, logs in, selects the predefined courses, and submits the form.
 5. **Auditing**: Success or failure screenshots are captured asynchronously and saved to the `warResult/` directory.
 
 ### Important usage notes
+- No license key is required. The bot is free to use, fork, and modify under the MIT license.
 - If Chromium is not detected on the machine, the bot will automatically download the necessary binaries on the first run.
 - Ensure the target courses match the exact spelling found on the academic portal.
+- Your NIM and password are stored only in the local `.env` file. Never commit or share that file.
 
 # Development
 
@@ -296,7 +308,13 @@ The bot is developed entirely in **Golang** to leverage its concurrency model an
 - **Project Structure**: Organized using standard Go project layouts. 
   - `cmd/bot/` contains the main entry point.
   - `internal/browser/` manages Go-Rod and the Chromium lifecycle.
+  - `internal/config/` handles `.env`, `config.json`, and the settings menu.
   - `internal/ui/` handles the terminal rendering logic.
+
+### Roadmap
+- Reverse engineer the SIAKAD endpoints so KRS can be submitted through direct HTTP requests instead of a full browser, for much faster submissions.
+- Reuse a session from a manual browser login, so accounts with 2FA work without storing the password.
+- Live testing during the next KRS period.
 
 # Highlights
 
@@ -305,3 +323,6 @@ To ensure the absolute fastest response time during heavy server load, the Go-Ro
 
 **Asynchronous Screenshot Service**  
 Taking a screenshot of the browser state usually blocks the execution thread, which is detrimental when milliseconds matter. The bot solves this by implementing an asynchronous screenshot worker. When a critical action occurs, the browser captures the frame and passes the data to a background Goroutine to save it to disk (`warResult/success` or `warResult/failed`), allowing the main bot loop to continue unhindered.
+
+**Fully Local & Open Source**  
+Earlier versions verified a hardware-bound license against a central server. That server has been shut down and the licensing code removed: the bot now runs entirely on the user's machine and the full source is available under the MIT license.
